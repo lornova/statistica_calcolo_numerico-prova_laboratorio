@@ -1,0 +1,417 @@
+% Relazione della prova di laboratorio di Fondamenti di statistica e calcolo numerico.
+% Compilare con pdfLaTeX. Le figure fig_geometrica.pdf e fig_regressione.pdf sono prodotte
+% da codice/analisi.R e devono trovarsi nella stessa cartella di questo file.
+
+% Classe standard per articoli: corpo a 11 punti, foglio A4.
+\documentclass[11pt,a4paper]{article}
+
+%--------------------------------------------------------------------------
+% Pacchetti
+%--------------------------------------------------------------------------
+
+% Lingua e caratteri
+\usepackage[T1]{fontenc}         % codifica dei font a 256 caratteri: lettere accentate corrette e sillabazione
+\usepackage[utf8]{inputenc}      % il sorgente è scritto in UTF-8 (necessario solo con LaTeX meno recenti)
+\usepackage[italian]{babel}      % regole di sillabazione e nomi italiani ("Indice", "Tabella", "Figura")
+\usepackage{lmodern}             % font Latin Modern, versione vettoriale del Computer Modern per la codifica T1
+\usepackage{microtype}           % microaggiustamenti tipografici: giustificazione più uniforme, meno sillabazioni
+
+% Impaginazione
+\usepackage[margin=2.5cm]{geometry} % margini di 2,5 cm su tutti i lati
+
+% Matematica
+\usepackage{amsmath,amssymb}     % matrici (pmatrix), \operatorname e \eqref; simboli matematici aggiuntivi
+
+% Tabelle
+\usepackage{array}               % colonne personalizzate con >{...}: qui testo a bandiera nelle colonne p{...}
+\usepackage{booktabs}            % filetti orizzontali professionali (\toprule, \midrule, \bottomrule)
+\usepackage{siunitx}             % numeri formattati in modo uniforme (\num) e colonne allineate sulla virgola
+
+% Figure, colori e didascalie
+\usepackage{graphicx}            % inclusione delle figure in PDF (\includegraphics)
+\usepackage{xcolor}              % definizione e uso dei colori (link, commenti nei listati)
+\usepackage[font=small,labelfont=bf]{caption} % didascalie in corpo minore, con "Tabella n" / "Figura n" in grassetto
+
+% Codice sorgente
+\usepackage{listings}            % listati di codice MATLAB e R con formattazione e cornice
+
+% Collegamenti ipertestuali (va caricato per ultimo, perché ridefinisce comandi di altri pacchetti)
+\usepackage{hyperref}            % riferimenti interni, URL e indirizzi e-mail cliccabili nel PDF
+
+%--------------------------------------------------------------------------
+% Impostazioni
+%--------------------------------------------------------------------------
+
+% Colore blu scuro per tutti i collegamenti, al posto dei riquadri colorati predefiniti di hyperref.
+\definecolor{blu-link}{RGB}{0,51,153}
+\hypersetup{colorlinks=true, linkcolor=blu-link, urlcolor=blu-link, citecolor=blu-link}
+
+% Metadati del PDF (visibili in File > Proprietà del lettore PDF). pdfdisplaydoctitle fa mostrare
+% al lettore il titolo del documento, invece del nome del file, nella barra della finestra.
+\hypersetup{
+  pdftitle={Collisioni nell'assegnazione casuale di identificatori con un numero limitato di tentativi},
+  pdfauthor={Lorenzo Novara},
+  pdfsubject={Prova di laboratorio di Fondamenti di statistica e calcolo numerico, Università Telematica San Raffaele Roma},
+  pdfkeywords={collisioni, distribuzione geometrica, simulazione, regressione lineare, MATLAB, R},
+  pdflang={it-IT},
+  pdfdisplaydoctitle=true
+}
+
+% Numeri all'italiana: virgola decimale e spazio fine come separatore delle migliaia,
+% applicato solo dalle cinque cifre in su (1000 resta 1000, 10000 diventa 10 000).
+\sisetup{output-decimal-marker={,}, group-separator={\,}, group-minimum-digits=5}
+
+% Stile comune dei listati: carattere monospaziato piccolo, commenti in grigio,
+% parole chiave in grassetto, cornice singola, spazi del sorgente conservati.
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  commentstyle=\color{black!55},
+  keywordstyle=\bfseries,
+  frame=single,
+  framesep=4pt,
+  xleftmargin=6pt,
+  xrightmargin=6pt,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  aboveskip=8pt,
+  belowskip=6pt
+}
+
+% Nomi di file e di script in carattere monospaziato, con un unico comando da cambiare se serve.
+\newcommand{\file}[1]{\texttt{#1}}
+
+%--------------------------------------------------------------------------
+% Intestazione: ateneo, insegnamento, docente e studente, titolo, link al repository, data dell'appello
+%--------------------------------------------------------------------------
+
+\title{\vspace{-2cm}{\small Università Telematica San Raffaele Roma -- 
+Corso di laurea in Ingegneria Biomedica L-9\\
+Insegnamento: \href{https://www.uniroma5.it/insegnamenti/0092512MAT09XMAT08}{Fondamenti di statistica e calcolo numerico} (MATH-06/A, MATH-05/A)	12 CFU\\
+Docente: \href{mailto:isabella.furci@uniroma5.it}{Prof.ssa Isabella Furci} -- Studente: \href{mailto:lorenzo.novara_9064@studenti.uniroma5.it}{Lorenzo Novara} (matricola 0092500301)\par}\vspace{1em}
+\textbf{Prova di laboratorio:\\
+\Large{Collisioni nell'assegnazione casuale di identificatori\\[-0.2em]
+con un numero limitato di tentativi}}}
+\author{\small Codici e dati: \url{https://github.com/lornova/statistica_calcolo_numerico-prova_laboratorio}}
+\date{\small Data appello: 08/01/2027}
+
+\begin{document}
+\maketitle
+\vspace{-0.6cm}
+
+%==========================================================================
+\section{Descrizione del problema e risultati teorici}
+
+Il problema è ispirato da un caso che ho incontrato nella mia professione di sviluppatore software: un sistema che assegna ad ogni nuovo oggetto un identificatore (ID) scelto a caso da un pool e che, se l'ID è già in uso, ritenta un numero limitato di volte. In quel caso il numero massimo di tentativi era stato scelto a intuito, senza un'analisi matematica né una sperimentazione, e si è rivelato insufficiente: il sistema, una volta in uso, ha manifestato dei fallimenti. Qui tratto il problema in forma astratta, con parametri scelti per l'esperimento, e costruisco e verifico il modello che permette di dimensionare quel numero.
+
+\paragraph{Modello.} Il sistema è descritto da tre parametri interi, fissati per tutta la durata dell'esperimento: $M$ è il numero di ID possibili, $k$ il numero di quelli già in uso (con $0 \le k \le M$) e $n \ge 1$ il numero massimo di tentativi concessi a ogni richiesta, che è il parametro di progetto da dimensionare. Una \emph{richiesta} consiste in una sequenza di \emph{tentativi}, da uno fino a un massimo di $n$: ogni tentativo estrae un ID tra gli $M$ possibili. Uso due termini distinti:
+\begin{itemize}
+  \item \textbf{collisione}: un singolo tentativo che estrae un ID già in uso;
+  \item \textbf{fallimento}: una richiesta in cui tutti gli $n$ tentativi sono collisioni.
+\end{itemize}
+Una richiesta termina quindi al primo tentativo che non produce una collisione (successo) oppure quando tutti gli $n$ tentativi concessi sono collisioni (fallimento).
+
+\paragraph{Convenzioni adottate.}
+\begin{enumerate}
+  \item Le estrazioni sono uniformi, indipendenti e con reinserimento: lo stesso ID può essere estratto in tentativi diversi.
+  \item Il numero $k$ di ID già in uso è costante. Nell'uso reale $k$ varia nel tempo, perché gli oggetti vengono creati e rimossi. La prova sul sistema reale lo teneva invece fisso al valore massimo, la condizione più sfavorevole, facendo corrispondere una rimozione a ogni inserimento. Adotto la stessa scelta e ometto il meccanismo di rimozione, che non modifica $k$: i risultati che seguono valgono per un $k$ assegnato. Che cosa resta valido quando $k$ varia è precisato più avanti.
+  \item Gli ID già in uso sono $1, \dots, k$. Poiché l'estrazione è uniforme, quali siano gli ID già in uso non influisce sui risultati.
+\end{enumerate}
+
+\paragraph{Risultati teorici.} Con queste convenzioni l'ID estratto è una variabile uniforme discreta su $1, \dots, M$ e ogni tentativo è una prova di Bernoulli: è una collisione con probabilità
+\begin{equation}
+  p = \frac{k}{M},
+\end{equation}
+e, per l'indipendenza dei tentativi, la probabilità di fallimento di una richiesta è
+\begin{equation}\label{eq:q}
+  q = p^{\,n} = \left(\frac{k}{M}\right)^{n}.
+\end{equation}
+
+\paragraph{Richieste fino al primo fallimento.} Anche le richieste sono indipendenti, e ciascuna è una prova di Bernoulli che fallisce con probabilità $q$. Sia $T$ il numero di richieste fino al primo fallimento, compresa quella fallita. L'evento $T = t$ richiede $t-1$ richieste riuscite seguite da una fallita, quindi per l'indipendenza
+\begin{equation}\label{eq:geom}
+  P(T = t) = (1-q)^{t-1}\, q, \qquad t = 1, 2, \dots
+\end{equation}
+Questa distribuzione, detta geometrica~\cite[par.~3.3.2]{bramanti}, non è tra quelle trattate nel corso: ne ricavo le proprietà che mi servono. L'evento $T > t$ significa che le prime $t$ richieste sono riuscite, quindi la funzione di ripartizione è $F(t) = P(T \le t) = 1 - (1-q)^t$. In analogia con la mediana di una distribuzione di frequenza, definisco mediana di $T$ il più piccolo $t$ che ha alla sua sinistra almeno metà della probabilità, cioè per cui $F(t) \ge 1/2$, ovvero $(1-q)^t \le 1/2$. Valore atteso e varianza si ottengono derivando una e due volte la serie geometrica $\sum_{t \ge 0} x^t = 1/(1-x)$ e ponendo $x = 1-q$~\cite[parr.~3.4.3 e~3.6.1]{bramanti}:
+\begin{equation}\label{eq:momenti}
+  E[T] = \sum_{t \ge 1} t\,(1-q)^{t-1} q = \frac{1}{q}, \qquad
+  \operatorname{Var}(T) = \frac{1-q}{q^2}, \qquad
+  \operatorname{Me}(T) = \left\lceil \frac{\ln 2}{-\ln(1-q)} \right\rceil
+  \approx \frac{\ln 2}{q}.
+\end{equation}
+Queste formule valgono per $0 < q < 1$, cioè per $0 < k < M$, e $\ln 2/q$ approssima la mediana quando $q$ è piccolo. I due casi limite si trattano a parte: con $k = 0$ si ha $q = 0$ e il fallimento non arriva mai, cioè $T = +\infty$ quasi certamente; con $k = M$ si ha $q = 1$ e $T = 1$ con certezza.
+
+\paragraph{Relazione lineare.} Passando ai logaritmi nella~\eqref{eq:q},
+\begin{equation}\label{eq:retta}
+  \ln q = n \ln k - n \ln M,
+\end{equation}
+cioè, posto $x = \ln k$ e $y = \ln q$, vale $y = \alpha + \beta x$ con pendenza $\beta = n$ e intercetta $\alpha = -n \ln M$.
+
+\paragraph{Occupazione variabile.} Se l'occupazione cambia da una richiesta all'altra, e vale $k_i$ durante la richiesta $i$, la probabilità di fallimento di quella richiesta è ancora $q_i = (k_i/M)^n$. Il numero $T$ di richieste fino al primo fallimento, però, in generale non è più geometrico: per una sequenza di occupazioni fissata in anticipo vale $P(T > t) = \prod_{i=1}^{t} (1 - q_i)$, che si riduce a $(1-q)^t$ quando i $q_i$ sono tutti uguali a $q$. Poiché $q_i$ cresce con $k_i$, l'occupazione costante al valore massimo è il caso più sfavorevole: detto $q_{\max}$ il valore corrispondente, $P(T > t) \ge (1 - q_{\max})^t$.
+
+\paragraph{Che cosa verifico.} Tre esperimenti, uno per ogni risultato:
+\begin{enumerate}
+  \item la frequenza delle collisioni sui tentativi si avvicina a $p$ e la frequenza dei fallimenti sulle richieste si avvicina a $q$;
+  \item la distribuzione osservata di $T$ segue la~\eqref{eq:geom}, con media e mediana date dalla~\eqref{eq:momenti};
+  \item la retta di regressione di $\ln \hat q$ su $\ln k$ restituisce la pendenza $n$ e l'intercetta $-n \ln M$ della~\eqref{eq:retta}.
+\end{enumerate}
+In tutti e tre gli esperimenti le probabilità sono stimate con le frequenze relative osservate su $N$ richieste simulate, cioè con medie campionarie di variabili che valgono 1 o 0: sono stime puntuali di una proporzione~\cite[parr.~10.6 e~11.7]{borra}; per la legge dei grandi numeri si avvicinano in probabilità ai valori teorici al crescere di $N$~\cite[par.~3.6.2]{bramanti}.
+
+%==========================================================================
+\section{Implementazione}
+
+Il lavoro è diviso tra due linguaggi. In MATLAB eseguo la simulazione, che salva i risultati in due file CSV. In R leggo quei file e svolgo l'analisi statistica, la regressione e i grafici. La tabella~\ref{tab:script} descrive ingressi e uscite di ogni script.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{6.6cm}@{}}
+\toprule
+Script & Ingressi & Uscite \\
+\midrule
+\file{simula\_richieste.m} & $M$, $k$, $n$ e il numero $N$ di richieste &
+  \texttt{tentativi}: vettore che riporta, per ogni richiesta, il numero di
+  tentativi effettuati; \texttt{esito}: vettore che vale 1 se la richiesta è
+  fallita e 0 se è riuscita \\
+\file{simula\_richieste\_vett.m} & gli stessi di \file{simula\_richieste.m} &
+  gli stessi due vettori; versione vettorizzata, usata solo nei test e nel confronto dei tempi \\
+\file{main\_simulazione.m} & nessuno (parametri fissati nello script) &
+  \file{riepilogo.csv}: per ogni coppia $(k, n)$ i totali di tentativi,
+  collisioni e fallimenti; \file{richieste\_k300\_n3.csv}: tentativi ed esito
+  di ogni richiesta per $k = 300$, $n = 3$ \\
+\file{test\_simulazione.m} & nessuno &
+  esito dei test a video; \file{tempi.csv} con i tempi di esecuzione \\
+\file{analisi.R} & i due file CSV della simulazione &
+  tabelle a video; \file{fig\_geometrica.pdf}, \file{fig\_regressione.pdf} \\
+\bottomrule
+\end{tabular}
+\caption{Script consegnati, con ingressi e uscite.}
+\label{tab:script}
+\end{table}
+
+\paragraph{Numeri casuali.} L'unica sorgente casuale è la funzione \texttt{randi} di MATLAB: \texttt{randi(M)} restituisce un intero uniforme tra 1 e $M$. All'inizio di \file{main\_simulazione.m} il seme è fissato con \texttt{rng(0, 'twister')}, quindi i risultati sono riproducibili.
+
+\paragraph{Simulazione.} Il nucleo di \file{simula\_richieste.m} traduce direttamente il modello: il tentativo è una collisione se l'ID estratto è tra i primi $k$.
+
+\begin{lstlisting}[language=Matlab]
+for i = 1:N
+    t = 0;
+    fallita = 1;
+    while t < n
+        t = t + 1;
+        id = randi(M);
+        if id > k          % identificatore libero: la richiesta riesce
+            fallita = 0;
+            break;
+        end
+    end
+    tentativi(i) = t;      % numero di tentativi effettuati
+    esito(i) = fallita;    % 1 = fallimento, 0 = successo
+end
+\end{lstlisting}
+
+Dai due vettori ricavo i totali. I fallimenti sono la somma di \texttt{esito}. Ogni richiesta riuscita contiene esattamente un tentativo senza collisione, quindi le collisioni sono i tentativi totali meno le richieste riuscite.
+
+\paragraph{Regressione.} Dati $m$ punti $(x_i, y_i)$, con $x_i = \ln k_i$ e $y_i = \ln \hat q_i$, dove $\hat q_i$ è la frequenza osservata dei fallimenti, la stima di $\alpha$ e $\beta$ è un problema di minimizzazione non lineare non vincolata~\cite{patella}:
+\begin{equation}\label{eq:min}
+  \min_{\alpha,\,\beta}\; f(\alpha, \beta)
+  = \sum_{i=1}^{m} \bigl(y_i - \alpha - \beta x_i\bigr)^2 .
+\end{equation}
+È la funzione che in~\cite[par.~15.4]{borra} è indicata con $G(\beta_0, \beta_1)$, con $\beta_0 = \alpha$ e $\beta_1 = \beta$. La matrice hessiana di $f$ è costante,
+\[
+  H = 2 \begin{pmatrix} m & \sum_i x_i \\ \sum_i x_i & \sum_i x_i^2 \end{pmatrix},
+  \qquad \det H = 4\,m \sum_i (x_i - \bar x)^2 ,
+\]
+ed è definita positiva se gli $x_i$ non sono tutti uguali: $f$ è quindi convessa e il punto in cui il gradiente si annulla è il suo minimo globale. Annullando le due derivate parziali si ottiene
+\begin{equation}\label{eq:stime}
+  \beta = \frac{\sum_i x_i y_i - m\,\bar x\,\bar y}{\sum_i x_i^2 - m\,\bar x^2}
+        = \frac{\sum_i (x_i - \bar x)(y_i - \bar y)}{\sum_i (x_i - \bar x)^2},
+  \qquad \alpha = \bar y - \beta\,\bar x .
+\end{equation}
+Le due espressioni di $\beta$ sono algebricamente equivalenti; nel codice R uso la seconda:
+
+\begin{lstlisting}[language=R]
+retta_regressione <- function(x, y) {
+  xm <- mean(x)
+  ym <- mean(y)
+  beta <- sum((x - xm) * (y - ym)) / sum((x - xm)^2)
+  alfa <- ym - beta * xm
+  c(alfa, beta)
+}
+\end{lstlisting}
+
+Come misura dell'adattamento riporto il coefficiente di determinazione~\cite[par.~15.5]{borra}, anch'esso calcolato con una funzione propria:
+\[
+  R^2 = 1 - \frac{\sum_i (y_i - \alpha - \beta x_i)^2}{\sum_i (y_i - \bar y)^2} .
+\]
+
+\paragraph{Implementazioni proprie e funzioni di libreria.} Come suggerito dalla docente durante una lezione di Didattica Sincrona, a fini didattici ho scritto io gli algoritmi che sono oggetto dell'elaborato e ho usato le funzioni di libreria solo dove riscriverle non avrebbe aggiunto nulla (tabella~\ref{tab:libreria}). In particolare non uso generatori di variabili geometriche o binomiali: la verifica sarebbe circolare.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Operazione & Implementazione & Motivo \\
+\midrule
+Numeri casuali & libreria (\texttt{randi}) & sorgente casuale dichiarata \\
+Simulazione di tentativi e richieste & propria & è l'oggetto dell'esperimento \\
+Probabilità geometrica e sua mediana & propria & formula esplicita \\
+Coefficiente di determinazione & propria & formula esplicita \\
+Retta di regressione & propria & minimizzazione non vincolata (modulo 2) \\
+Controllo della retta & libreria (\texttt{lm}) & usata solo come riferimento \\
+Media e mediana campionarie, grafici & libreria & out of scope \\
+\bottomrule
+\end{tabular}
+\caption{Implementazioni proprie e funzioni di libreria.}
+\label{tab:libreria}
+\end{table}
+
+\paragraph{Test.} Lo script \file{test\_simulazione.m} verifica la simulazione su casi in cui il risultato è noto senza statistica: con $k = 0$ ogni richiesta riesce al primo tentativo; con $k = M$ ogni richiesta fallisce dopo esattamente $n$ tentativi; con $n = 1$ l'esito di ogni richiesta coincide con quello ricalcolato dagli stessi numeri casuali (fallita se e solo se l'unico ID estratto è già in uso); con lo stesso seme due esecuzioni producono gli stessi vettori. Tutti i test sono superati. Su $10^5$ richieste con $k = 300$ e $n = 3$ le due versioni danno frequenze dei fallimenti pari a \num{0.02755} e \num{0.02714}, entrambe compatibili con $q = \num{0.027}$. Inoltre la retta calcolata da \texttt{retta\_regressione} coincide con quella di \texttt{lm} a meno di errori di arrotondamento dell'ordine di $10^{-14}$.
+
+\paragraph{Prestazioni.} Ho scritto anche una versione vettorizzata, \file{simula\_richieste\_vett.m}, che estrae in una sola chiamata una matrice $N \times n$ di ID. Estrae sempre tutti gli $n$ tentativi, anche quelli che la versione con ciclo non effettua: le due versioni sono statisticamente equivalenti ma, a parità di seme, non producono gli stessi vettori. I tempi misurati con \texttt{tic} e \texttt{toc} (tabella~\ref{tab:tempi}) crescono in modo lineare con $N$ per entrambe, e per $N$ grande la versione vettorizzata impiega circa un sesto di tempo in meno. Il vantaggio è modesto, quindi per le simulazioni uso la versione con ciclo, che ricalca il modello passo per passo.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}S[table-format=7.0]S[table-format=1.4]S[table-format=1.4]@{}}
+\toprule
+{$N$} & {ciclo (s)} & {vettorizzata (s)} \\
+\midrule
+10000 & 0.0006 & 0.0006 \\
+100000 & 0.0064 & 0.0055 \\
+1000000 & 0.0650 & 0.0541 \\
+\bottomrule
+\end{tabular}
+\caption{Tempi di esecuzione per $k = 300$, $n = 3$: minimo su tre ripetizioni, dopo una di avvio. MATLAB R2026b, processore AMD Ryzen 5 5600X.}
+\label{tab:tempi}
+\end{table}
+
+\paragraph{Scelta dei parametri.} Ho fissato $M = 1000$ e $N = 10^6$ richieste per ogni configurazione. Per $n$ ho scelto 3, con una seconda serie a $n = 2$ per controllare che la pendenza della retta cambi come previsto. Valori più grandi di $n$ rendono i fallimenti più rari e richiedono più richieste per avere la stessa precisione: con $n = 5$ e $p = 0{,}05$, valori dell'ordine di quelli del caso reale, si ha $q \approx 3 \cdot 10^{-7}$ e per osservare un centinaio di fallimenti servirebbero circa $3 \cdot 10^8$ richieste, contro le $10^6$ che bastano con $n = 2$ e $n = 3$. Per $k$ ho scelto i valori 10, 20, 50, 100, 200, 300, 400, 500, cioè $p$ da 0,01 a 0,5. I valori più piccoli sono inclusi di proposito: lì i fallimenti attesi $N q$ sono pochi e mi aspetto risultati meno affidabili.
+
+%==========================================================================
+\section{Risultati}
+
+\subsection{Frequenze di collisioni e fallimenti}
+
+La tabella~\ref{tab:frequenze} riporta i risultati per $n = 3$. La frequenza delle collisioni è calcolata sui tentativi, quella dei fallimenti sulle richieste.
+
+\begin{table}[ht]
+\centering\small\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}
+  S[table-format=3.0]
+  S[table-format=1.2]
+  S[table-format=1.4]
+  S[table-format=1.6]
+  S[table-format=1.6]
+  S[table-format=6.0]
+  S[table-format=3.1]
+  S[table-format=3.1]@{}}
+\toprule
+{$k$} & {$p$} & {freq. collisioni} & {$q$} & {freq. fallimenti} &
+{fallimenti} & {errore (\%)} & {atteso (\%)} \\
+\midrule
+10 & 0.01 & 0.0100 & 0.000001 & 0.000003 & 3 & 200.0 & 100.0 \\
+20 & 0.02 & 0.0201 & 0.000008 & 0.000007 & 7 & 12.5 & 35.4 \\
+50 & 0.05 & 0.0500 & 0.000125 & 0.000122 & 122 & 2.4 & 8.9 \\
+100 & 0.10 & 0.1000 & 0.001000 & 0.001020 & 1020 & 2.0 & 3.2 \\
+200 & 0.20 & 0.2004 & 0.008000 & 0.008040 & 8040 & 0.5 & 1.1 \\
+300 & 0.30 & 0.3001 & 0.027000 & 0.027265 & 27265 & 1.0 & 0.6 \\
+400 & 0.40 & 0.4002 & 0.064000 & 0.063991 & 63991 & 0.0 & 0.4 \\
+500 & 0.50 & 0.4995 & 0.125000 & 0.124561 & 124561 & 0.4 & 0.3 \\
+\bottomrule
+\end{tabular}
+\caption{Esperimento 1, $n = 3$, $N = 10^6$. L'errore è lo scostamento relativo tra la frequenza dei fallimenti e $q$; la colonna «atteso» riporta lo scarto relativo atteso $\sqrt{(1-q)/(Nq)}$.}
+\label{tab:frequenze}
+\end{table}
+
+La frequenza delle collisioni si scosta da $p$ meno dell'1\% per tutti i valori di $k$: i tentativi sono almeno $10^6$ e ogni tentativo contribuisce alla stima. Per i fallimenti l'accordo dipende da $k$. La frequenza dei fallimenti è la media campionaria $\bar X$ del vettore \texttt{esito}, che vale 1 per una richiesta fallita e 0 altrimenti: è lo stimatore della proporzione $q$~\cite[par.~11.7]{borra}. Il numero di fallimenti su $N$ richieste è una variabile binomiale di parametri $N$ e $q$, quindi lo scarto quadratico medio della frequenza è $\sqrt{q(1-q)/N}$ e, rapportato a $q$, vale $\sqrt{(1-q)/(Nq)}$, cioè circa $1/\sqrt{Nq}$: l'errore relativo dipende dal numero di fallimenti attesi. Per $k \ge 100$ i fallimenti osservati sono almeno 1020 e l'errore non supera il 2\%, dello stesso ordine dello scarto atteso. Per $k = 50$ (122 fallimenti) lo scarto atteso sale al 9\%. Per $k = 20$ i fallimenti attesi sono 8 e lo scarto atteso è del 35\%: ne ho osservati 7. Per $k = 10$ è atteso un solo fallimento su $10^6$ richieste e ne ho osservati 3, cioè una frequenza tripla di $q$: il numero di fallimenti è approssimato da una variabile di Poisson di parametro $Nq = 1$, per la quale la probabilità di osservarne almeno 3 è circa \num{0.08}. In questi due casi l'esperimento non stima $q$ in modo affidabile: il modello non è in discussione, ma $N$ è troppo piccolo rispetto a $1/q$.
+
+\subsection{Distribuzione di \texorpdfstring{$T$}{T}}
+
+Per $k = 300$ e $n = 3$ si ha $q = 0{,}027$. Dal vettore \texttt{esito} ricavo le posizioni delle \num{27265} richieste fallite. Il numero di richieste dall'inizio al primo fallimento, che cade alla richiesta 89, e le \num{27264} differenze tra posizioni consecutive danno \num{27265} osservazioni di $T$. L'ultimo fallimento cade alla richiesta \num{999997}: le tre richieste successive formano un intervallo incompleto e sono escluse. La figura~\ref{fig:geometrica} confronta le loro frequenze relative con le probabilità della~\eqref{eq:geom}; lo scostamento massimo è \num{0.0017}. La tabella~\ref{tab:T} confronta media e mediana.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.86\textwidth]{fig_geometrica.pdf}
+\caption{Esperimento 2: frequenze osservate di $T$ e distribuzione geometrica di parametro $q = 0{,}027$.}
+\label{fig:geometrica}
+\end{figure}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lS[table-format=2.2]S[table-format=2.2]@{}}
+\toprule
+ & {osservato} & {teorico} \\
+\midrule
+Media di $T$ & 36.68 & 37.04 \\
+Mediana di $T$ & 25 & 26 \\
+\bottomrule
+\end{tabular}
+\caption{Esperimento 2: media e mediana di $T$. L'approssimazione $\ln 2 / q$ della mediana vale \num{25.67}.}
+\label{tab:T}
+\end{table}
+
+La media osservata differisce da $1/q$ di \num{0.36}. In una sequenza illimitata gli intervalli successivi sarebbero osservazioni indipendenti di $T$; qui però si osservano solo quelli completati entro un orizzonte fisso di $N$ richieste. La loro media vale quindi esattamente $\bar T = \num{999997}/\num{27265} \approx \num{36.677}$ ed è quasi interamente determinata dal numero di fallimenti. Il confronto diretto è perciò quello binomiale: \num{27265} fallimenti osservati contro $Nq = \num{27000}$ attesi, con scarto quadratico medio $\sqrt{Nq(1-q)} \approx \num{162}$, cioè uno scostamento di \num{1.6} scarti, compatibile con la variabilità casuale. Il grafico delle frequenze e la mediana aggiungono invece informazione sulla distribuzione delle attese. La mediana osservata è 25, quella teorica 26. La differenza si spiega con la funzione di ripartizione: $F(25) = \num{0.4955}$ e $F(26) = \num{0.5092}$ sono entrambi vicini a $1/2$, mentre le frequenze cumulate osservate sono \num{0.5017} e \num{0.5141}. Basta quindi uno scostamento di \num{0.006}, pari a circa due scarti $\sqrt{0{,}25/\num{27265}} \approx \num{0.003}$, per spostare la mediana di una unità. La mediana è sensibilmente minore della media perché la distribuzione ha asimmetria positiva, con una lunga coda a destra: in metà dei casi il primo fallimento arriva entro circa 26 richieste, ma il valore atteso è 37.
+
+\subsection{Regressione lineare}
+
+Per ogni $k$ calcolo $x = \ln k$ e $y = \ln \hat q$ e risolvo il problema~\eqref{eq:min} con le~\eqref{eq:stime}. Lo scarto relativo teorico di $\hat q$ è $\sqrt{(1-q)/(Nq)}$. Per scarti piccoli vale $\ln \hat q \approx \ln q + (\hat q - q)/q$, quindi è anche lo scarto di $\ln \hat q$. Dai dati lo stimo con $\sqrt{(1-\hat q)/F}$, circa $1/\sqrt{F}$ per eventi rari, dove $F$ è il numero di fallimenti osservati. Per le barre della figura uso l'approssimazione per eventi rari, con semiampiezza $2/\sqrt{F}$. La linearizzazione del logaritmo è invece grossolana proprio dove $F$ è piccolo. Considero affidabili i punti con almeno 100 fallimenti osservati, cioè con precisione stimata entro il 10\%. Questo criterio seleziona i punti con la stessa quantità che entra nella regressione; una soglia fissata a priori sui fallimenti attesi, $Nq \ge 100$, non dipenderebbe dai dati. La figura~\ref{fig:regressione} mostra i punti e le rette, la tabella~\ref{tab:regressione} i coefficienti.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.86\textwidth]{fig_regressione.pdf}
+\caption{Esperimento 3: $\ln \hat q$ in funzione di $\ln k$ per $n = 2$ e $n = 3$. Le barre indicano circa due scarti stimati, $\pm 2/\sqrt{F}$, dove $F$ è il numero di fallimenti osservati.}
+\label{fig:regressione}
+\end{figure}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}llSSSSS[table-format=1.6]@{}}
+\toprule
+ & & \multicolumn{2}{c}{pendenza} & \multicolumn{2}{c}{intercetta} & \\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+$n$ & punti usati & {stimata} & {teorica} & {stimata} & {teorica} & {$R^2$} \\
+\midrule
+2 & affidabili (7) & 2.003 & 2 & -13.83 & -13.82 & 0.999995 \\
+2 & tutti (8) & 2.003 & 2 & -13.83 & -13.82 & 0.999997 \\
+3 & affidabili (6) & 3.005 & 3 & -20.75 & -20.72 & 0.999972 \\
+3 & tutti (8) & 2.841 & 3 & -19.87 & -20.72 & 0.993739 \\
+\bottomrule
+\end{tabular}
+\caption{Esperimento 3: pendenza $\beta$ e intercetta $\alpha$ della retta di regressione. L'intercetta teorica è $-n \ln 1000$.}
+\label{tab:regressione}
+\end{table}
+
+Con i punti affidabili la pendenza stimata è \num{2.003} per $n = 2$ e \num{3.005} per $n = 3$, con scostamenti inferiori allo \num{0.2}\% dai valori teorici, e anche le intercette concordano. La retta restituisce quindi il numero di tentativi $n$ a partire dai soli conteggi dei fallimenti. Il coefficiente $R^2$ supera \num{0.9999} per tutte le rette tranne quella con tutti i punti per $n = 3$, dove scende a \num{0.994}: segnala che i punti sono meno allineati, ma resta vicino a 1 anche quando la pendenza è sbagliata del 5\%. Il confronto resta quindi sui coefficienti.
+
+I punti non affidabili sono tre e si comportano in modo diverso. Per $n = 2$ e $k = 10$ i fallimenti sono 99, uno sotto la soglia: la frequenza differisce da $q$ dell'1\%. Per $n = 3$ e $k = 20$ (7 fallimenti) la frequenza è inferiore a $q$ del 12,5\%. Per $n = 3$ e $k = 10$ (3 fallimenti contro 1 atteso) la frequenza è il triplo di $q$: il punto sta più di un'unità sopra la retta teorica e, trovandosi all'estremo sinistro del grafico, ha un forte effetto sulla retta. Con tutti i punti la pendenza scende da \num{3.005} a \num{2.841}. La funzione obiettivo~\eqref{eq:min} dà a tutti i punti lo stesso peso anche se la loro precisione è molto diversa: per questo conviene escludere i punti con pochi fallimenti, oppure aumentare $N$. Il caso $n = 2$, $k = 10$ mostra la differenza tra i due criteri: i fallimenti attesi sono 100 e lo scarto teorico è appena inferiore al 10\%, ma i 99 osservati fanno escludere il punto. Con la soglia a priori $Nq \ge 100$ il punto rientrerebbe e la pendenza passerebbe da \num{2.003184} a \num{2.003077}: la conclusione resta identica. Un punto senza alcun fallimento andrebbe escluso in ogni caso, perché $\ln 0$ non è definito.
+
+%==========================================================================
+\section{Conclusioni}
+
+I tre esperimenti confermano i risultati teorici. Le frequenze di collisioni e fallimenti si avvicinano a $p$ e a $q = p^n$; il numero di richieste fino al primo fallimento segue la distribuzione geometrica, con media e mediana compatibili con la~\eqref{eq:momenti}; la regressione di $\ln \hat q$ su $\ln k$ restituisce la pendenza $n$ e l'intercetta $-n \ln M$.
+
+L'accordo è buono quando i fallimenti osservati sono almeno qualche centinaio e peggiora quando $Nq$ è piccolo, come previsto dallo scarto relativo $1/\sqrt{Nq}$. Nel caso reale da cui sono partito il sistema era un microprocessore (MPU) per applicazioni automotive, che estraeva gli ID con un generatore di numeri pseudocasuali crittograficamente sicuro (CSPRNG), e con $q \approx 3 \cdot 10^{-7}$ osservare un fallimento richiedeva ore di prova. Per quella prova, svolta a occupazione costante, la~\eqref{eq:momenti} dice invece subito che il primo fallimento è atteso in media dopo circa 3 milioni di richieste, e la simulazione, che esegue circa 15 milioni di richieste al secondo, raggiunge quel numero in una frazione di secondo. Il modello serve anche a dimensionare $n$: dalla~\eqref{eq:q}, per avere una probabilità di fallimento non superiore a un valore $q^*$ assegnato, con $0 < p < 1$ e $0 < q^* < 1$, servono $n \ge \ln q^* / \ln p$ tentativi. Con $p = 0{,}05$, per esempio, scendere sotto $10^{-12}$ richiede $n = 10$. Dimensionare $n$ con il valore massimo di $k$ è una scelta prudente, perché è il caso più sfavorevole.
+
+Gli esperimenti verificano le previsioni del modello sul sistema simulato, che ne rispetta le ipotesi per costruzione. La loro applicabilità al dispositivo reale dipende da quanto le estrazioni siano davvero uniformi e indipendenti e da come varia l'occupazione: la legge geometrica di $T$ vale per la prova a occupazione costante. Se $k$ varia tra le richieste, $q_i = (k_i/M)^n$ continua a valere per ciascuna richiesta e, in generale, $T$ perde la legge geometrica.
+
+%==========================================================================
+\section{Possibili estensioni}
+
+Per brevità ho omesso alcuni esperimenti che il modello e il codice permetterebbero di svolgere:
+\begin{itemize}
+  \item \textbf{Parametri del caso reale.} Simulare direttamente $p \approx 0{,}05$ e $n = 5$: servono circa $3 \cdot 10^8$ richieste, quindi i conteggi vanno accumulati senza conservare i vettori \texttt{tentativi} ed \texttt{esito}.
+  \item \textbf{Meccanismo di rimozione e inserimento.} Simulare l'insieme degli ID già in uso, con una rimozione a ogni inserimento, per verificare che non modifica i risultati, come assunto nelle convenzioni; poi lasciare variare $k$ nel tempo, come nell'uso reale.
+  \item \textbf{Estrazioni senza reinserimento.} Impedire che una richiesta estragga due volte lo stesso ID: per $1 \le n \le M$ la probabilità di fallimento diventa $\frac{k}{M} \cdot \frac{k-1}{M-1} \cdots \frac{k-n+1}{M-n+1}$, che coincide con $p^n$ per $n = 1$, è minore di $p^n$ per $n \ge 2$ e $0 < k < M$, ed è nulla quando $n > k$ e $k < M$.
+  \item \textbf{Regressione pesata.} Invece di escludere i punti con pochi fallimenti, pesare ogni punto con l'inverso della varianza approssimata di $\ln \hat q$, cioè con $F/(1-\hat q)$, che per eventi rari si riduce a $F$.
+  \item \textbf{Metodo del gradiente.} Risolvere il problema~\eqref{eq:min} anche con il metodo del gradiente con ricerca in linea esatta, trattato nel secondo modulo dell'insegnamento, e confrontarne la convergenza con la soluzione in forma chiusa.
+\end{itemize}
+
+\section*{Uso di strumenti di intelligenza artificiale}
+
+Ho usato l'intelligenza artificiale generativa come supporto nella preparazione e nella revisione di questo elaborato. Con l'aiuto del modello \texttt{claude-fable-5-2} di Anthropic ho formulato il modello probabilistico, progettato gli esperimenti, scritto una prima versione degli script MATLAB e R e impostato la struttura della relazione in \LaTeX. Ho poi eseguito, verificato e modificato gli script e rielaborato il testo. Ho usato il modello \texttt{gpt-6.2-astra} di OpenAI per riesaminare le ipotesi del modello e l'interpretazione statistica dei dati e per verificare la riproducibilità dei risultati. Ho controllato personalmente formule, codice e risultati, confrontandoli anche con le dispense e i libri di testo. Senza l'ausilio di questi strumenti la profondità del lavoro sarebbe stata largamente inferiore.
+
+\begin{thebibliography}{9}
+\bibitem{borra} S.~Borra, A.~Di~Ciaccio, \emph{Statistica -- Metodologie per le scienze economiche e sociali}, quarta edizione, McGraw-Hill, 2021.
+\bibitem{bramanti} M.~Bramanti, \emph{Calcolo delle probabilità e statistica. Teoria ed esercizi}, Progetto Leonardo, Esculapio, Bologna, 1997.
+\bibitem{patella} S.~M.~Patella, \emph{Regressione lineare}, dispensa del corso di Fondamenti di statistica e calcolo numerico, Università Telematica San Raffaele Roma.
+\end{thebibliography}
+
+\end{document}
